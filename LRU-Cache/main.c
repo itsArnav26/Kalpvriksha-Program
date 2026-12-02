@@ -2,7 +2,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define HASH_SIZE 2000
+#define HASH_SIZE 2003
+#define MAX_CAPACITY 1000
+#define COMMAND_SIZE 20
+#define DATA_SIZE 1000
 
 typedef struct Node
 {
@@ -26,7 +29,15 @@ Cache cache;
 
 int hash(int key)
 {
-    return (int)key % HASH_SIZE;
+    int index = key % HASH_SIZE;
+
+    // Handle negative keys.
+    if (index < 0)
+    {
+        index += HASH_SIZE;
+    }
+
+    return index;
 }
 
 Node *findNode(int key)
@@ -37,6 +48,7 @@ Node *findNode(int key)
     {
         node = node->hashNext;
     }
+
     return node;
 }
 
@@ -74,6 +86,7 @@ void addToFront(Node *node)
     {
         cache.tail = node;
     }
+
     cache.head = node;
 }
 
@@ -84,8 +97,10 @@ void freeCache(void)
     while (node != NULL)
     {
         Node *next = node->next;
+
         free(node->data);
         free(node);
+
         node = next;
     }
 
@@ -102,9 +117,9 @@ void freeCache(void)
 
 void createCache(int capacity)
 {
-    if (capacity < 1 || capacity > 1000)
+    if (capacity < 1 || capacity > MAX_CAPACITY)
     {
-        printf("Capacity must be between 1 and 1000.\n");
+        printf("Capacity must be between 1 and %d.\n", MAX_CAPACITY);
         return;
     }
 
@@ -123,12 +138,19 @@ char *get(int key)
 
     removeFromQueue(node);
     addToFront(node);
+
     return node->data;
 }
 
 void evictLRU(void)
 {
     Node *node = cache.tail;
+
+    if (node == NULL)
+    {
+        return;
+    }
+
     int index = hash(node->key);
     Node *current = cache.map[index];
 
@@ -138,16 +160,22 @@ void evictLRU(void)
     }
     else
     {
-        while (current->hashNext != node)
+        while (current != NULL && current->hashNext != node)
         {
             current = current->hashNext;
         }
-        current->hashNext = node->hashNext;
+
+        if (current != NULL)
+        {
+            current->hashNext = node->hashNext;
+        }
     }
 
     removeFromQueue(node);
+
     free(node->data);
     free(node);
+
     cache.size--;
 }
 
@@ -166,18 +194,22 @@ void put(int key, const char *value)
         printf("Memory allocation failed.\n");
         return;
     }
+
     strcpy(copy, value);
 
     if (node != NULL)
     {
         free(node->data);
         node->data = copy;
+
         removeFromQueue(node);
         addToFront(node);
+
         return;
     }
 
     node = malloc(sizeof(Node));
+
     if (node == NULL)
     {
         free(copy);
@@ -192,17 +224,20 @@ void put(int key, const char *value)
 
     node->key = key;
     node->data = copy;
+
     int index = hash(key);
+
     node->hashNext = cache.map[index];
     cache.map[index] = node;
+
     addToFront(node);
     cache.size++;
 }
 
 int main(void)
 {
-    char command[20];
-    char data[1000];
+    char command[COMMAND_SIZE];
+    char data[DATA_SIZE];
     int key;
     int capacity;
 
@@ -218,6 +253,7 @@ int main(void)
             {
                 break;
             }
+
             createCache(capacity);
         }
         else if (strcmp(command, "put") == 0)
@@ -226,6 +262,7 @@ int main(void)
             {
                 break;
             }
+
             put(key, data);
         }
         else if (strcmp(command, "get") == 0)
@@ -236,6 +273,7 @@ int main(void)
             }
 
             char *value = get(key);
+
             if (value == NULL)
             {
                 printf("NULL\n");
@@ -248,5 +286,6 @@ int main(void)
     }
 
     freeCache();
+
     return 0;
 }
